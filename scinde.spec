@@ -39,6 +39,9 @@ for pkg in ("asyncio", "concurrent", "ctypes", "email", "html", "http", "importl
         pass
 
 hidden += collect_submodules("scinde") + collect_submodules("yt_dlp")
+# Les poids Demucs ont été enregistrés avec numpy 1 : les ouvrir importe « numpy.core.* »,
+# que numpy 2 garde comme alias mais qu'aucun code n'importe (PyInstaller ne le voit pas).
+hidden += collect_submodules("numpy.core")
 hidden += ["PySide6.QtQuick3D", "PySide6.QtSvg", "typing_extensions"]
 
 datas = [("scinde/ui/qml", "scinde/ui/qml"), ("assets/scinde.ico", "assets")]
