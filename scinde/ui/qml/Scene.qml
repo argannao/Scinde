@@ -9,6 +9,7 @@ View3D {
     id: root
     property var player: null
     property real offsetX: 0
+    property real distance: 1.0  // < 1 : caméra plus proche
 
     camera: camera
     renderMode: View3D.Offscreen  // nécessaire pour que les panneaux de verre puissent la flouter
@@ -32,7 +33,7 @@ View3D {
 
     PerspectiveCamera {
         id: camera
-        position: Qt.vector3d(root.offsetX, 820, 1180)
+        position: Qt.vector3d(root.offsetX, 820 * root.distance, 1180 * root.distance)
         eulerRotation.x: -35
         fieldOfView: 44
         clipNear: 10
