@@ -5,11 +5,16 @@
 Première version publiée de **Scinde** (la 0.1.0 n'a pas pu être construite), avec un moteur IA qui s'adapte à ta carte graphique.
 
 ### Nouveau
-- **Moteur IA adapté à ta carte** : Scinde détecte ta carte NVIDIA et ton pilote, puis installe la version de PyTorch qui leur correspond (RTX 50xx, 40xx, 30xx, 20xx, et les GTX plus anciennes)
+- **Moteur IA adapté à ta carte** : au premier lancement, Scinde détecte ta carte NVIDIA et ton pilote, puis installe la version de PyTorch qui leur correspond
 - La fenêtre d'installation affiche la **carte, le pilote et la version CUDA** détectés
-- Si ton **pilote est trop ancien**, Scinde le dit clairement et indique quoi mettre à jour ; la version processeur reste disponible
+- **Pilote trop ancien** : Scinde le dit clairement et indique quoi mettre à jour ; la version processeur reste disponible
 
-### Rappel : ce que fait Scinde
+### Cartes graphiques
+- **RTX 20xx, 30xx, 40xx et 50xx** : accélération GPU, avec un **pilote NVIDIA récent** (CUDA 13.2 ou plus)
+- **GTX 10xx et plus anciennes** : plus gérées par cette version de PyTorch, Scinde utilise le processeur
+- Sans carte NVIDIA : version processeur, qui marche partout mais prend plusieurs minutes par morceau
+
+### Ce que fait Scinde
 - **Sépare** un morceau en pistes (voix, batterie, basse, guitare, piano…) avec l'IA Demucs, depuis un fichier ou un **lien YouTube**
 - **Visualiseur 3D** : chaque source est un anneau de fils lumineux qui réagit à son spectre
 - **Mixeur** : volume, mute et solo par piste
