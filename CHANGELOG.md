@@ -10,6 +10,7 @@
 - **Lecture audio** : les bibliothèques son et fichiers audio sont incluses explicitement dans l'appli
 - **Choix d'un dossier** (export, réglages) : le sélecteur s'ouvre bien sur le dossier actuel
 - **En cas d'erreur**, l'appli l'écrit dans son journal (`%APPDATA%\Scinde\scinde.log`) au lieu d'ouvrir une fenêtre bloquante
+- **Chargement des modèles Demucs** : corrige l'erreur « No module named numpy.core.multiarray » à la première séparation
 
 ### Ce que fait Scinde
 - **Sépare** depuis un fichier ou un **lien YouTube**, avec 4 modèles (Standard, Haute qualité, 6 pistes, MDX Extra) et un mode **voix + instrumental**
