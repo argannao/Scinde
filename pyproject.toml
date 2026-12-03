@@ -1,0 +1,30 @@
+[project]
+name = "scinde"
+version = "0.1.0"
+description = "Séparation de pistes audio par IA (Demucs), avec lecteur/mixeur intégré."
+requires-python = ">=3.11"
+dependencies = [
+    "demucs==4.0.1",
+    "torch>=2.7",          # 2.7+ obligatoire pour les RTX 50xx (Blackwell, CUDA 12.8)
+    "torchaudio>=2.7",
+    "numpy",
+    "soundfile>=0.12",     # lit aussi le MP3
+    "lameenc",
+    "sounddevice",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pyinstaller>=6.10"]
+
+[project.scripts]
+scinde = "scinde.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["scinde*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
