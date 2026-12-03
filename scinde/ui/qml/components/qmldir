@@ -1,0 +1,12 @@
+singleton Theme 1.0 Theme.qml
+Icon 1.0 Icon.qml
+GlassPanel 1.0 GlassPanel.qml
+GlassButton 1.0 GlassButton.qml
+GlassSwitch 1.0 GlassSwitch.qml
+GlassSlider 1.0 GlassSlider.qml
+GlassField 1.0 GlassField.qml
+GlassCheck 1.0 GlassCheck.qml
+Segmented 1.0 Segmented.qml
+GlowBar 1.0 GlowBar.qml
+SectionLabel 1.0 SectionLabel.qml
+Stat 1.0 Stat.qml

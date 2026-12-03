@@ -1,4 +1,4 @@
-"""Ligne de commande de Scinde (en attendant l'interface).
+"""Point d'entrée de Scinde : sans argument, ouvre l'interface ; sinon, ligne de commande.
 
     python -m scinde separate morceau.mp3 "https://youtu.be/…" --model htdemucs_ft
     python -m scinde separate morceau.mp3 --export --stems vocals,bass --merge --format mp3
@@ -171,6 +171,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("history", help="afficher l'historique").set_defaults(func=cmd_history)
     sub.add_parser("device", help="afficher le processeur de calcul utilisé").set_defaults(func=cmd_device)
 
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv:  # double-clic sur le .exe → interface graphique
+        from .ui.app import main as gui_main
+
+        return gui_main()
     args = p.parse_args(argv)
     return args.func(args)
 

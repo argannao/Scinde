@@ -19,15 +19,21 @@ if ($LASTEXITCODE -ne 0) { throw "Les tests ont échoué, build annulé." }
 
 # --onedir : avec CUDA, torch pèse plusieurs Go ; un .exe unique mettrait
 # des dizaines de secondes à se décompresser à chaque lancement.
-& $py -m PyInstaller --noconfirm --clean --onedir `
+& $py -m PyInstaller --noconfirm --clean --onedir --windowed `
     --name Scinde `
+    --icon assets\scinde.ico `
+    --paths . `
+    --add-data "scinde\ui\qml;scinde\ui\qml" `
+    --hidden-import PySide6.QtQuick3D `
+    --hidden-import PySide6.QtSvg `
     --collect-data demucs `
     --collect-submodules demucs `
+    --collect-submodules scinde `
     --collect-all lameenc `
     --collect-all soundfile `
     --collect-all sounddevice `
     --collect-all imageio_ffmpeg `
     --collect-submodules yt_dlp `
-    scinde\__main__.py
+    scripts\launcher.py
 
-Write-Host "`nOK : dist\Scinde\Scinde.exe"
+Write-Host "`nOK : dist\Scinde\Scinde.exe  (journal en cas de souci : %APPDATA%\Scinde\scinde.log)"

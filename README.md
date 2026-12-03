@@ -2,7 +2,7 @@
 
 Séparation de pistes audio par IA (voix, batterie, basse, guitare, piano…) avec [Demucs](https://github.com/facebookresearch/demucs), lecteur/mixeur intégré et historique.
 
-> L'interface graphique arrive ; pour l'instant le moteur s'utilise en ligne de commande.
+Interface sombre en verre (PySide6 + QML) avec un visualiseur 3D : une fosse en terrasses où chaque source est un anneau de fils lumineux de sa couleur, qui réagit au spectre en temps réel.
 
 ## Fonctionnalités
 
@@ -17,7 +17,11 @@ Séparation de pistes audio par IA (voix, batterie, basse, guitare, piano…) av
 
 Formats lus : WAV, FLAC, MP3, OGG, AIFF, M4A, AAC, OPUS, WMA et vidéos (ffmpeg est embarqué).
 
-## Utilisation (ligne de commande)
+## Utilisation
+
+Double-clic sur `Scinde.exe` (ou `python -m scinde`) : glisse des morceaux ou colle un lien YouTube, choisis le modèle, puis écoute, mixe et exporte les pistes voulues. Espace = lecture/pause.
+
+### Ligne de commande
 
 ```powershell
 python -m scinde separate "morceau.mp3" "https://youtu.be/xxxx" --model htdemucs_ft
@@ -60,3 +64,7 @@ Résultat : `dist\Scinde\Scinde.exe` (distribuer tout le dossier `dist\Scinde`).
 | `downloader.py` | Téléchargement de l'audio depuis un lien (yt-dlp) |
 | `audio_io.py` / `export.py` | Lecture des fichiers, export des pistes choisies |
 | `models.py` | Catalogue des modèles et noms des pistes |
+| `ui/backend.py` | Pont moteur ↔ QML (file, historique, export, réglages) |
+| `ui/player.py` | Lecteur, niveaux et spectre pour l'interface |
+| `ui/visualizer.py` | Visualiseur 3D (fils instanciés, calcul numpy) |
+| `ui/qml/` | Interface : `Main.qml`, panneaux, composants verre (`components/`) |
