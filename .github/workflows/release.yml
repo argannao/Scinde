@@ -1,6 +1,8 @@
 # Construit Scinde pour Windows et publie l'installeur + la version portable dans une release.
 # - Automatique : en poussant un tag v* (ex. git tag v0.2.0 && git push origin v0.2.0)
-# - Manuel : onglet Actions → Release → Run workflow, avec le tag d'une release existante
+# - Manuel : onglet Actions → Release → Run workflow : construit la branche choisie (main)
+#   et attache les fichiers à la release du tag indiqué. Pratique pour refaire une release
+#   après un correctif, sans recréer le tag.
 #
 # Le tag donne la version. Les notes de la release viennent de CHANGELOG.md (section « ## x.y.z »).
 name: Release
@@ -29,8 +31,6 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - uses: actions/setup-python@v6
         with:
