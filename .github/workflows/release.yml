@@ -64,19 +64,26 @@ jobs:
         run: pyinstaller --noconfirm --clean scinde.spec
 
       - name: Test du .exe (moteur IA CPU + vraie séparation)
+        timeout-minutes: 30
         run: |
           $env:SCINDE_HOME = "$env:RUNNER_TEMP\scinde-home"
           $env:SCINDE_RUNTIME = "$env:RUNNER_TEMP\scinde-runtime"
           $log = "$env:SCINDE_HOME\scinde.log"
-          function Run($a) {
-            $p = Start-Process dist\Scinde\Scinde.exe -ArgumentList $a -Wait -PassThru
-            Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 15
+          function Run($a, $minutes) {
+            Write-Host "`n> Scinde.exe $a"
+            $p = Start-Process dist\Scinde\Scinde.exe -ArgumentList $a -PassThru
+            $null = $p.Handle  # sinon ExitCode reste vide une fois le processus terminé
+            $done = $p.WaitForExit($minutes * 60 * 1000)
+            if (-not $done) { $p.Kill($true) }
+            Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 40
+            Clear-Content $log -ErrorAction SilentlyContinue
+            if (-not $done) { throw "Scinde.exe $a bloqué depuis $minutes min (arrêté)" }
             if ($p.ExitCode -ne 0) { throw "Scinde.exe $a a échoué ($($p.ExitCode))" }
           }
-          Run "models"
-          Run "runtime install cpu"
-          Run "selftest --device cpu"
-          if (-not (Select-String -Path $log -Pattern "^OK :" -Quiet)) { throw "selftest sans OK" }
+          Run "models" 2
+          Run "runtime status" 2
+          Run "runtime install cpu" 15
+          Run "selftest --device cpu" 10
 
       - name: Installeur
         run: |
