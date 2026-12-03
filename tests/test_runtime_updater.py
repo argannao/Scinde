@@ -7,10 +7,18 @@ import zipfile
 
 import pytest
 
-INDEX_PAGE = """<!DOCTYPE html><html><body>
-<a href="/whl/cu128/torch-2.15.0%2Bcu128-cp312-cp312-win_amd64.whl#sha256=abc" data-requires-python="&gt;=3.10">torch-2.15.0+cu128-cp312-cp312-win_amd64.whl</a><br/>
-<a href="/whl/cu128/torch-2.15.0%2Bcu128-cp313-cp313-win_amd64.whl#sha256=def">torch-2.15.0+cu128-cp313-cp313-win_amd64.whl</a><br/>
-<a href="/whl/cu128/torchaudio-2.15.0%2Bcu128-cp312-cp312-win_amd64.whl#sha256=123">torchaudio-2.15.0+cu128-cp312-cp312-win_amd64.whl</a><br/>
+TORCH_PAGE = """<!DOCTYPE html><html><body>
+<a href="/whl/cu126/torch-2.15.0%2Bcu126-cp312-cp312-win_amd64.whl#sha256=old">torch-2.15.0+cu126-cp312-cp312-win_amd64.whl</a><br/>
+<a href="/whl/cu132/torch-2.15.0%2Bcu132-cp312-cp312-win_amd64.whl#sha256=new">torch-2.15.0+cu132-cp312-cp312-win_amd64.whl</a><br/>
+<a href="/whl/cu130/torch-2.15.0%2Bcu130-cp312-cp312-win_amd64.whl#sha256=abc" data-requires-python="&gt;=3.10">torch-2.15.0+cu130-cp312-cp312-win_amd64.whl</a><br/>
+<a href="/whl/cu130/torch-2.15.0%2Bcu130-cp313-cp313-win_amd64.whl#sha256=def">torch-2.15.0+cu130-cp313-cp313-win_amd64.whl</a><br/>
+<a href="/whl/cu130/torch-2.14.0%2Bcu130-cp312-cp312-win_amd64.whl#sha256=xxx">torch-2.14.0+cu130-cp312-cp312-win_amd64.whl</a><br/>
+<a href="/whl/cpu/torch-2.15.0%2Bcpu-cp312-cp312-win_amd64.whl#sha256=cpu">torch-2.15.0+cpu-cp312-cp312-win_amd64.whl</a><br/>
+</body></html>"""
+
+AUDIO_PAGE = """<!DOCTYPE html><html><body>
+<a href="/whl/cpu/torchaudio-2.11.1%2Bcpu-cp312-cp312-win_amd64.whl#sha256=acpu">torchaudio-2.11.1+cpu-cp312-cp312-win_amd64.whl</a><br/>
+<a href="/whl/cu130/torchaudio-2.11.1%2Bcu130-cp312-cp312-win_amd64.whl#sha256=123">torchaudio-2.11.1+cu130-cp312-cp312-win_amd64.whl</a><br/>
 </body></html>"""
 
 
@@ -20,28 +28,65 @@ def rt(tmp_path, monkeypatch):
 
     monkeypatch.setenv("SCINDE_RUNTIME", str(tmp_path / "runtime"))
     monkeypatch.setattr(rt, "TORCH_VERSION", "2.15.0")
-    monkeypatch.setattr(rt, "TORCHAUDIO_VERSION", "2.15.0")
+    monkeypatch.setattr(rt, "TORCHAUDIO_VERSION", "2.11.1")
     monkeypatch.setattr(rt, "PY_TAG", "cp312")
     monkeypatch.setattr(rt, "PLATFORM_TAG", "win_amd64")
     return rt
 
 
-def test_resolve_picks_exact_wheels(rt, monkeypatch):
-    pages = {}
-
-    def fake_get(url):
-        pages[url] = True
-        if "/cu128/" in url:
-            return INDEX_PAGE
-        return "<html></html>"
-
-    monkeypatch.setattr(rt, "get_text", fake_get)
+def test_resolve_picks_oldest_blackwell_cuda(rt, monkeypatch):
+    monkeypatch.setattr(rt, "get_text", lambda url: AUDIO_PAGE if url.endswith("/torchaudio/") else TORCH_PAGE)
     torch_w, audio_w = rt.resolve("gpu")
-    assert torch_w.url == "https://download.pytorch.org/whl/cu128/torch-2.15.0%2Bcu128-cp312-cp312-win_amd64.whl"
-    assert torch_w.sha256 == "abc" and audio_w.sha256 == "123" and torch_w.index == "cu128"
+    # cu126 ne gère pas les RTX 50xx ; entre cu130 et cu132, on prend le plus ancien.
+    assert torch_w.url == "https://download.pytorch.org/whl/cu130/torch-2.15.0%2Bcu130-cp312-cp312-win_amd64.whl"
+    assert torch_w.sha256 == "abc" and torch_w.index == "cu130"
+    assert audio_w.index == "cu130" and audio_w.sha256 == "123"
+
+    torch_c, audio_c = rt.resolve("cpu")
+    assert torch_c.index == "cpu" and torch_c.sha256 == "cpu" and audio_c.sha256 == "acpu"
+
+
+def test_resolve_adapts_to_card_and_driver(rt, monkeypatch):
+    monkeypatch.setattr(rt, "get_text", lambda url: AUDIO_PAGE if url.endswith("/torchaudio/") else TORCH_PAGE)
+    G = rt.GpuInfo
+    # RTX 5070, pilote récent : la CUDA la plus récente publiée.
+    assert rt.resolve("gpu", G("NVIDIA GeForce RTX 5070", 12.0, "590.1", 132))[0].index == "cu132"
+    # RTX 5070, pilote qui s'arrête à CUDA 13.0 : on ne dépasse pas.
+    assert rt.resolve("gpu", G("NVIDIA GeForce RTX 5070", 12.0, "580.1", 130))[0].index == "cu130"
+    # RTX 3060 avec un vieux pilote (CUDA 12.6) : cu126 lui convient.
+    assert rt.resolve("gpu", G("NVIDIA GeForce RTX 3060", 8.6, "560.1", 126))[0].index == "cu126"
+    # GTX 1060 : CUDA 13 ne la gère plus → cu126.
+    assert rt.resolve("gpu", G("NVIDIA GeForce GTX 1060", 6.1, "590.1", 132))[0].index == "cu126"
+    # RTX 5070 avec un pilote trop ancien : message clair.
+    with pytest.raises(rt.NoCompatibleBuild, match="pilote NVIDIA .* trop ancien"):
+        rt.resolve("gpu", G("NVIDIA GeForce RTX 5070", 12.0, "566.1", 127))
+
+
+def test_detect_gpu_parses_nvidia_smi(rt, monkeypatch):
+    outputs = {
+        True: "NVIDIA GeForce GTX 1060, 6.1, 591.44\nNVIDIA GeForce RTX 5070, 12.0, 591.44\n",
+        False: "| NVIDIA-SMI 591.44   Driver Version: 591.44   CUDA Version: 13.1 |",
+    }
+
+    class R:
+        def __init__(self, out):
+            self.stdout = out
+
+    monkeypatch.setattr(rt, "_nvidia_smi", lambda: "nvidia-smi")
+    monkeypatch.setattr(rt.subprocess, "run", lambda cmd, **kw: R(outputs[len(cmd) > 1]))
+    g = rt.detect_gpu()
+    assert g.label == "GeForce RTX 5070" and g.compute_cap == 12.0 and g.cuda_max == 131 and g.driver == "591.44"
+
+
+def test_resolve_audio_falls_back_to_cpu_and_reports(rt, monkeypatch):
+    audio_cpu_only = AUDIO_PAGE.replace("cu130", "cu999x")
+    monkeypatch.setattr(rt, "get_text", lambda url: audio_cpu_only if url.endswith("/torchaudio/") else TORCH_PAGE)
+    torch_w, audio_w = rt.resolve("gpu")
+    assert torch_w.index == "cu130" and audio_w.index == "cpu"
+
     monkeypatch.setattr(rt, "get_text", lambda url: "<html></html>")
-    with pytest.raises(rt.RuntimeError_):
-        rt.resolve("cpu")
+    with pytest.raises(rt.RuntimeError_, match="variantes publiées : aucune"):
+        rt.resolve("gpu")
 
 
 def test_install_and_activate(rt, monkeypatch, tmp_path):
@@ -53,7 +98,7 @@ def test_install_and_activate(rt, monkeypatch, tmp_path):
             z.writestr(f"fake_{pkg}_rt/__init__.py", f"NAME = '{pkg}'\n")
         wheels[pkg] = w
 
-    monkeypatch.setattr(rt, "resolve", lambda v: [
+    monkeypatch.setattr(rt, "resolve", lambda v, gpu=None: [
         rt.Wheel("torch", "https://x/torch-2.15.0%2Bcpu-cp312-cp312-win_amd64.whl", None, "cpu"),
         rt.Wheel("torchaudio", "https://x/torchaudio-2.15.0%2Bcpu-cp312-cp312-win_amd64.whl", None, "cpu"),
     ])

@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import zipfile
@@ -33,8 +34,6 @@ except ImportError:  # développement
     TORCH_VERSION = TORCHAUDIO_VERSION = None
 
 INDEX = "https://download.pytorch.org/whl"
-# CUDA 12.8 minimum pour les RTX 50xx (Blackwell) ; 12.8 d'abord car il demande le pilote le moins récent.
-GPU_INDEXES = ("cu128", "cu129", "cu130", "cu132")
 PLATFORM_TAG = "win_amd64" if sys.platform == "win32" else "manylinux_2_28_x86_64"
 VARIANTS = {"gpu": "Carte graphique NVIDIA", "cpu": "Processeur seulement"}
 
@@ -66,11 +65,72 @@ def runtime_root() -> Path:
     return root
 
 
-def has_nvidia_gpu() -> bool:
-    if shutil.which("nvidia-smi"):
-        return True
+@dataclass
+class GpuInfo:
+    name: str
+    compute_cap: float  # ex. 12.0 pour une RTX 50xx, 8.9 pour une RTX 40xx
+    driver: str
+    cuda_max: int  # CUDA maximal accepté par le pilote, au format des wheels : 13.0 → 130
+
+    @property
+    def cuda_min(self) -> int:
+        """CUDA minimal pour cette architecture (les RTX 50xx / Blackwell demandent 12.8)."""
+        return 128 if self.compute_cap >= 10.0 else 0
+
+    @property
+    def cuda_limit(self) -> int:
+        """CUDA 13 ne gère plus les cartes plus anciennes que les RTX 20xx (Turing, 7.5)."""
+        return 129 if self.compute_cap < 7.5 else 999
+
+    @property
+    def label(self) -> str:
+        return self.name.replace("NVIDIA ", "")
+
+
+def _nvidia_smi() -> str | None:
+    found = shutil.which("nvidia-smi")
+    if found:
+        return found
     windir = os.environ.get("WINDIR", r"C:\Windows")
-    return Path(windir, "System32", "nvidia-smi.exe").exists()
+    path = Path(windir, "System32", "nvidia-smi.exe")
+    return str(path) if path.exists() else None
+
+
+def _cuda_code(text: str) -> int:
+    major, _, minor = text.partition(".")
+    return int(major) * 10 + int((minor or "0")[:1])
+
+
+def detect_gpu() -> GpuInfo | None:
+    """La carte NVIDIA la plus récente du PC, via nvidia-smi (fourni avec le pilote)."""
+    smi = _nvidia_smi()
+    if not smi:
+        return None
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        query = subprocess.run(
+            [smi, "--query-gpu=name,compute_cap,driver_version", "--format=csv,noheader"],
+            capture_output=True, text=True, timeout=10, creationflags=flags,
+        ).stdout
+        header = subprocess.run([smi], capture_output=True, text=True, timeout=10, creationflags=flags).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"CUDA Version:\s*([\d.]+)", header)
+    cuda_max = _cuda_code(m.group(1)) if m else 0
+    cards = []
+    for line in query.strip().splitlines():
+        parts = [x.strip() for x in line.split(",")]
+        if len(parts) < 3:
+            continue
+        try:
+            cards.append(GpuInfo(parts[0], float(parts[1]), parts[2], cuda_max))
+        except ValueError:
+            continue
+    return max(cards, key=lambda c: c.compute_cap) if cards else None
+
+
+def has_nvidia_gpu() -> bool:
+    return _nvidia_smi() is not None
 
 
 def torch_importable() -> bool:
@@ -122,50 +182,104 @@ def status() -> str:
 
 
 # -- résolution des wheels ------------------------------------------------------------
+# On lit le catalogue complet d'un paquet (download.pytorch.org/whl/torch/), qui liste
+# toutes les variantes (cpu, cu126, cu128, cu130…) : pas besoin de deviner sous quelle
+# version de CUDA une version de PyTorch est publiée.
 _LINK = re.compile(r'<a\s[^>]*?href="([^"]+)"[^>]*>([^<]+)</a>')
+_WHEEL = re.compile(r"^(?P<pkg>[A-Za-z0-9_]+)-(?P<ver>[^-+]+)(?:\+(?P<local>[^-]+))?-(?P<py>[^-]+)-(?P<abi>[^-]+)-(?P<plat>[^-]+)\.whl$")
 
 
-def _find(package: str, version: str, index: str) -> Wheel | None:
-    page = get_text(f"{INDEX}/{index}/{package}/")
-    local = f"+{index}"
-    wanted = f"{package}-{version}{local}-{PY_TAG}-{PY_TAG}-{PLATFORM_TAG}.whl"
+def _cuda(local: str | None) -> int | None:
+    m = re.fullmatch(r"cu(\d+)", local or "")
+    return int(m.group(1)) if m else None
+
+
+def _catalog(package: str, version: str) -> list[Wheel]:
+    """Wheels de `package` en `version` installables ici (bon Python, bonne plateforme)."""
+    page = get_text(f"{INDEX}/{package}/")
+    out = []
     for href, name in _LINK.findall(page):
-        if html.unescape(name).strip() == wanted:
-            href = html.unescape(href)
-            url, _, frag = href.partition("#")
-            sha = frag.split("=", 1)[1] if frag.startswith("sha256=") else None
-            if url.startswith("/"):
-                url = "https://download.pytorch.org" + url
-            elif not url.startswith("http"):
-                url = f"{INDEX}/{index}/{package}/{url}"
-            return Wheel(package, url, sha, index)
-    return None
+        m = _WHEEL.match(html.unescape(name).strip())
+        if not m or m["ver"] != version:
+            continue
+        if m["py"] not in (PY_TAG, "py3") or m["plat"] not in (PLATFORM_TAG, "any"):
+            continue
+        href = html.unescape(href)
+        url, _, frag = href.partition("#")
+        sha = frag.split("=", 1)[1] if frag.startswith("sha256=") else None
+        if url.startswith("/"):
+            url = "https://download.pytorch.org" + url
+        elif not url.startswith("http"):
+            url = f"{INDEX}/{package}/{url}"
+        out.append(Wheel(package, url, sha, m["local"] or "cpu"))
+    return out
 
 
-def resolve(variant: str) -> list[Wheel]:
-    """Wheels torch + torchaudio à télécharger pour la variante 'gpu' ou 'cpu'."""
+class NoCompatibleBuild(RuntimeError_):
+    pass
+
+
+def _pick(wheels: list[Wheel], variant: str, gpu: GpuInfo | None = None) -> Wheel | None:
+    if variant != "gpu":
+        return next((w for w in wheels if w.index == "cpu"), None)
+    builds = sorted(((c, w) for w in wheels if (c := _cuda(w.index)) is not None), key=lambda x: x[0])
+    if gpu is None:  # carte inconnue : la plus ancienne CUDA compatible RTX 50xx
+        ok = [w for c, w in builds if c >= 128]
+        return ok[0] if ok else None
+    # Entre ce que l'architecture exige et ce que le pilote accepte : la CUDA la plus récente.
+    ok = [w for c, w in builds if gpu.cuda_min <= c <= gpu.cuda_limit and (not gpu.cuda_max or c <= gpu.cuda_max)]
+    if ok:
+        return ok[-1]
+    arch_ok = [c for c, _ in builds if gpu.cuda_min <= c <= gpu.cuda_limit]
+    if arch_ok and gpu.cuda_max and min(arch_ok) > gpu.cuda_max:
+        need = min(arch_ok)
+        raise NoCompatibleBuild(
+            f"Le pilote NVIDIA de ta {gpu.label} est trop ancien (il gère CUDA {gpu.cuda_max / 10:.1f}, "
+            f"il faut au moins CUDA {need / 10:.1f}). Mets-le à jour depuis nvidia.com ou GeForce Experience, "
+            "ou installe la version processeur."
+        )
+    raise NoCompatibleBuild(
+        f"Cette version de PyTorch ne gère plus ta {gpu.label} (architecture {gpu.compute_cap:g}). "
+        "Installe la version processeur."
+    )
+
+
+def resolve(variant: str, gpu: GpuInfo | None = None) -> list[Wheel]:
+    """Wheels torch + torchaudio à télécharger pour la variante 'gpu' (adaptée à `gpu`) ou 'cpu'."""
     if TORCH_VERSION is None or TORCHAUDIO_VERSION is None:
         raise RuntimeError_("Version de PyTorch inconnue (build de développement).")
-    indexes = GPU_INDEXES if variant == "gpu" else ("cpu",)
-    for index in indexes:
-        torch_wheel = _find("torch", TORCH_VERSION, index)
-        if torch_wheel is None:
-            continue
-        audio_wheel = _find("torchaudio", TORCHAUDIO_VERSION, index)
-        if audio_wheel is None:
-            continue
-        return [torch_wheel, audio_wheel]
-    raise RuntimeError_(f"PyTorch {TORCH_VERSION} introuvable pour {VARIANTS.get(variant, variant).lower()}.")
+    torches = _catalog("torch", TORCH_VERSION)
+    torch_wheel = _pick(torches, variant, gpu)
+    if torch_wheel is None:
+        found = ", ".join(sorted({w.index for w in torches})) or "aucune"
+        raise RuntimeError_(
+            f"PyTorch {TORCH_VERSION} introuvable pour {VARIANTS.get(variant, variant).lower()} "
+            f"({PY_TAG}, {PLATFORM_TAG} ; variantes publiées : {found})."
+        )
+    audios = _catalog("torchaudio", TORCHAUDIO_VERSION)
+    # torchaudio de la même variante que torch, sinon une version sans CUDA (Scinde ne s'en sert pas pour calculer).
+    audio_wheel = next((w for w in audios if w.index == torch_wheel.index), None) or _pick(audios, "cpu")
+    if audio_wheel is None:
+        found = ", ".join(sorted({w.index for w in audios})) or "aucune"
+        raise RuntimeError_(f"torchaudio {TORCHAUDIO_VERSION} introuvable (variantes publiées : {found}).")
+    return [torch_wheel, audio_wheel]
 
 
 # -- installation ----------------------------------------------------------------------
 Progress = Callable[[float, str, int, int, float], None]  # (0..1, message, reçu, total, octets/s)
 
 
-def install(variant: str, progress: Progress | None = None, cancel: threading.Event | None = None) -> Path:
+def install(
+    variant: str,
+    progress: Progress | None = None,
+    cancel: threading.Event | None = None,
+    gpu: GpuInfo | None = None,
+) -> Path:
     report = progress or (lambda *a: None)
-    report(0.0, "Recherche de PyTorch…", 0, 0, 0)
-    wheels = resolve(variant)
+    report(0.0, "Recherche de la version adaptée à ta carte…" if variant == "gpu" else "Recherche de PyTorch…", 0, 0, 0)
+    if variant == "gpu" and gpu is None:
+        gpu = detect_gpu()
+    wheels = resolve(variant, gpu)
 
     root = runtime_root()
     cache = root / "downloads"

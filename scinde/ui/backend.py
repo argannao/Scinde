@@ -110,7 +110,8 @@ class Backend(QObject):
         self._runtime_message = ""
         self._runtime_detail = ""
         self._runtime_cancel: threading.Event | None = None
-        self._has_nvidia = runtime.has_nvidia_gpu()
+        self._gpu = runtime.detect_gpu()
+        self._has_nvidia = self._gpu is not None or runtime.has_nvidia_gpu()
         self._runtimeEvent.connect(self._on_runtime)
         if self._runtime_state in ("ready", "dev"):
             threading.Thread(target=self._warm_up, daemon=True).start()
@@ -426,6 +427,17 @@ class Backend(QObject):
     def hasNvidia(self) -> bool:
         return self._has_nvidia
 
+    @Property(str, constant=True)
+    def gpuLabel(self) -> str:
+        """Ex. « GeForce RTX 5070 · pilote 581.57 · CUDA 13.0 »."""
+        g = self._gpu
+        if g is None:
+            return ""
+        parts = [g.label, f"pilote {g.driver}"]
+        if g.cuda_max:
+            parts.append(f"CUDA {g.cuda_max / 10:.1f}")
+        return " · ".join(parts)
+
     @Slot(str)
     def installRuntime(self, variant: str) -> None:
         if self._runtime_state == "installing":
@@ -442,7 +454,7 @@ class Backend(QObject):
 
         def work():
             try:
-                runtime.install(variant, on_progress, cancel)
+                runtime.install(variant, on_progress, cancel, gpu=self._gpu)
                 ok = runtime.activate()
                 self._runtimeEvent.emit("ready" if ok else "error", 1.0,
                                         "Moteur IA installé." if ok else "Installé, mais PyTorch ne se charge pas.", "")

@@ -116,8 +116,9 @@ C.Popup {
             title: "Carte graphique NVIDIA"
             size: "≈ 3 Go"
             recommended: backend.hasNvidia
-            detail: backend.hasNvidia ? "Carte NVIDIA détectée. Séparation en quelques secondes (RTX 50xx comprises)."
-                                      : "Aucune carte NVIDIA détectée sur ce PC."
+            detail: backend.gpuLabel ? backend.gpuLabel + "\nLa version de PyTorch est choisie pour cette carte et ce pilote. Séparation en quelques secondes."
+                  : backend.hasNvidia ? "Carte NVIDIA détectée. Séparation en quelques secondes."
+                  : "Aucune carte NVIDIA détectée sur ce PC."
         }
         Choice {
             value: "cpu"

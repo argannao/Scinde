@@ -58,7 +58,7 @@ jobs:
       - name: Version de PyTorch téléchargée au premier lancement
         run: |
           python scripts/write_build_info.py
-          python -c "from scinde import runtime as r; [print(v, [w.url for w in r.resolve(v)]) for v in ('gpu', 'cpu')]"
+          python scripts/check_runtime.py
 
       - name: Build du .exe
         run: pyinstaller --noconfirm --clean scinde.spec

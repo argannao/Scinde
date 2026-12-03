@@ -42,6 +42,10 @@ def cmd_runtime(args) -> int:
             last[0] = pct
             print(f"{pct:3d}%  {msg}", flush=True)
 
+    if args.variant == "gpu":
+        gpu = runtime.detect_gpu()
+        print(f"Carte : {gpu.label}, pilote {gpu.driver}, CUDA {gpu.cuda_max / 10:.1f}, architecture {gpu.compute_cap:g}"
+              if gpu else "Aucune carte NVIDIA détectée (nvidia-smi introuvable).")
     runtime.install(args.variant, show)
     ok = runtime.activate()
     print("Moteur IA installé." if ok else "Installé, mais PyTorch ne se charge pas.")
