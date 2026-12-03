@@ -2,13 +2,25 @@
 
 ## 0.1.3
 
-Corrections avant la diffusion.
+**Scinde** sépare un morceau en pistes (voix, batterie, basse, guitare, piano…) grâce à l'IA Demucs, avec un mixeur et un visualiseur 3D. Cette version corrige plusieurs points avant la diffusion.
 
+### Corrections
 - **Liens YouTube** : YouTube exige maintenant un moteur JavaScript pour télécharger. Scinde embarque **Deno** et le module **yt-dlp-ejs** : les liens marchent sans rien installer
 - **Changer de moteur IA** (GPU ↔ processeur) pendant que Scinde tourne : plus de risque de recharger l'ancien moteur à moitié supprimé ; Scinde demande de redémarrer pour utiliser le nouveau
-- **Lecture audio** : les bibliothèques son et fichiers audio sont maintenant incluses explicitement dans l'appli
+- **Lecture audio** : les bibliothèques son et fichiers audio sont incluses explicitement dans l'appli
 - **Choix d'un dossier** (export, réglages) : le sélecteur s'ouvre bien sur le dossier actuel
 - **En cas d'erreur**, l'appli l'écrit dans son journal (`%APPDATA%\Scinde\scinde.log`) au lieu d'ouvrir une fenêtre bloquante
+
+### Ce que fait Scinde
+- **Sépare** depuis un fichier ou un **lien YouTube**, avec 4 modèles (Standard, Haute qualité, 6 pistes, MDX Extra) et un mode **voix + instrumental**
+- **Visualiseur 3D** : chaque source est un anneau de fils lumineux qui réagit à son spectre
+- **Mixeur** : volume, mute et solo par piste
+- **Export à la carte** : les pistes choisies, séparées ou mixées en un seul fichier, en WAV, FLAC ou MP3
+- **Historique** et **mises à jour automatiques**
+
+### Cartes graphiques
+- **RTX 20xx à 50xx** : accélération GPU avec un **pilote NVIDIA récent** (CUDA 13.2 ou plus) ; Scinde choisit la version de PyTorch adaptée à ta carte
+- **GTX 10xx et plus anciennes**, ou sans carte NVIDIA : version processeur, plus lente
 
 ## 0.1.2
 
