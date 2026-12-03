@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import shutil
+import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +28,19 @@ class _SilentLogger:
     def info(self, msg: str) -> None: ...
     def warning(self, msg: str) -> None: ...
     def error(self, msg: str) -> None: ...
+
+
+def _deno_path() -> str | None:
+    """Deno embarqué dans le .exe, sinon celui du paquet pip `deno`, sinon celui du PATH."""
+    bundled = Path(getattr(sys, "_MEIPASS", "")) / "deno" / ("deno.exe" if sys.platform == "win32" else "deno")
+    if getattr(sys, "frozen", False) and bundled.is_file():
+        return str(bundled)
+    try:
+        import deno
+
+        return deno.find_deno_bin()
+    except Exception:
+        return shutil.which("deno")
 
 
 def is_url(text: str) -> bool:
@@ -73,6 +88,10 @@ def download_audio(
     }
     if ffmpeg_path():
         opts["ffmpeg_location"] = ffmpeg_path()
+    # YouTube exige un moteur JavaScript (+ yt-dlp-ejs) depuis yt-dlp 2025.11.
+    deno_bin = _deno_path()
+    if deno_bin:
+        opts["js_runtimes"] = {"deno": {"path": deno_bin}}
 
     report(0.0, "Recherche de la vidéo…")
     try:

@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 0.1.3
+
+Corrections avant la diffusion.
+
+- **Liens YouTube** : YouTube exige maintenant un moteur JavaScript pour télécharger. Scinde embarque **Deno** et le module **yt-dlp-ejs** : les liens marchent sans rien installer
+- **Changer de moteur IA** (GPU ↔ processeur) pendant que Scinde tourne : plus de risque de recharger l'ancien moteur à moitié supprimé ; Scinde demande de redémarrer pour utiliser le nouveau
+- **Lecture audio** : les bibliothèques son et fichiers audio sont maintenant incluses explicitement dans l'appli
+- **Choix d'un dossier** (export, réglages) : le sélecteur s'ouvre bien sur le dossier actuel
+- **En cas d'erreur**, l'appli l'écrit dans son journal (`%APPDATA%\Scinde\scinde.log`) au lieu d'ouvrir une fenêtre bloquante
+
 ## 0.1.2
 
 Première version publiée de **Scinde**, la refonte complète de Stem Separator : une appli Windows qui sépare un morceau en pistes grâce à l'IA Demucs, avec un mixeur et un visualiseur 3D. Les versions 0.1.0 et 0.1.1 n'ont pas pu être construites.

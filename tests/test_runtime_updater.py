@@ -182,3 +182,48 @@ def test_updater_states(monkeypatch, tmp_path):
     release["tag_name"] = "v0.1.0"
     up.Updater(states.append, current="0.1.0")._check(manual=False)
     assert states[-1]["state"] == "none"
+
+
+def test_current_runtime_wins_over_leftovers(rt):
+    """Un ancien runtime pas supprimable (DLL verrouillées) ne doit pas être rechargé."""
+    import json
+
+    root = rt.runtime_root()
+    for name, variant in (("torch-2.15.0-cu134", "gpu"), ("torch-2.15.0-cpu", "cpu")):
+        (root / name).mkdir()
+        (root / name / "runtime.json").write_text(
+            json.dumps({"torch": "2.15.0", "py": "cp312", "variant": variant, "index": name[13:]}))
+    # Sans marqueur, l'ordre alphabétique prendrait cu134 ; le marqueur désigne le choix réel.
+    (root / "current.txt").write_text("torch-2.15.0-cpu")
+    assert rt.installed()["variant"] == "cpu"
+    (root / "current.txt").write_text("torch-disparu")
+    assert rt.installed()["variant"] == "gpu"  # repli sur ce qui existe
+
+
+def test_youtube_gets_deno(monkeypatch, tmp_path):
+    import scinde.downloader as dl
+
+    seen = {}
+
+    class FakeYDL:
+        def __init__(self, opts):
+            seen.update(opts)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def extract_info(self, url, download):
+            f = tmp_path / "x.webm"
+            f.write_bytes(b"x")
+            return {"title": "T", "requested_downloads": [{"filepath": str(f)}]}
+
+    import yt_dlp
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    monkeypatch.setattr(dl, "_deno_path", lambda: "/opt/deno")
+    d = dl.download_audio("https://youtu.be/x", dest_dir=tmp_path)
+    assert d.title == "T" and seen["js_runtimes"] == {"deno": {"path": "/opt/deno"}}
+    assert dl._deno_path.__module__  # la vraie fonction existe

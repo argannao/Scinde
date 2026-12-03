@@ -12,6 +12,8 @@ dependencies = [
     "lameenc",
     "sounddevice",
     "yt-dlp",
+    "yt-dlp-ejs",          # + Deno : YouTube exige un moteur JavaScript depuis yt-dlp 2025.11
+    "deno",
     "imageio-ffmpeg",      # ffmpeg embarqué : décodage YouTube/M4A/OPUS sans installation
     "PySide6>=6.8",
     "certifi",

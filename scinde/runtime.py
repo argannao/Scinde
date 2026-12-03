@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -148,7 +149,12 @@ def installed() -> dict | None:
     """Le runtime installé qui correspond à cette version de Scinde, s'il y en a un."""
     if TORCH_VERSION is None:
         return None
-    for d in sorted(runtime_root().glob("torch-*"), reverse=True):
+    root = runtime_root()
+    try:  # le runtime choisi en dernier, même si un ancien n'a pas pu être supprimé
+        current = [root / (root / "current.txt").read_text(encoding="utf-8").strip()]
+    except OSError:
+        current = []
+    for d in current + sorted(root.glob("torch-*"), reverse=True):
         m = _marker(d)
         if m and m.get("torch") == TORCH_VERSION and m.get("py") == PY_TAG:
             m["path"] = str(d)
@@ -321,7 +327,10 @@ def install(
         encoding="utf-8",
     )
     shutil.rmtree(target, ignore_errors=True)
+    if target.exists():  # encore chargé par Scinde (DLL verrouillées sous Windows) : on installe à côté
+        target = target.with_name(f"{target.name}-{int(time.time())}")
     staging.replace(target)
+    (root / "current.txt").write_text(target.name, encoding="utf-8")
     # Nettoyage : anciens runtimes et wheels téléchargés.
     for d in root.glob("torch-*"):
         if d != target and d.is_dir():

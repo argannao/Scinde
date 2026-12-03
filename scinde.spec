@@ -45,7 +45,8 @@ datas = [("scinde/ui/qml", "scinde/ui/qml"), ("assets/scinde.ico", "assets")]
 binaries = []
 for pkg in (
     # Scinde
-    "lameenc", "soundfile", "sounddevice", "imageio_ffmpeg", "certifi",
+    "lameenc", "soundfile", "_soundfile_data", "sounddevice", "_sounddevice_data", "imageio_ffmpeg", "certifi",
+    "yt_dlp_ejs",
     # Demucs et ses dépendances
     "demucs", "openunmix", "dora", "omegaconf", "antlr4", "julius", "einops", "yaml", "tqdm",
     "retrying", "submitit", "treetable", "cloudpickle",
@@ -60,6 +61,11 @@ for pkg in (
     datas += d
     binaries += b
     hidden += h
+
+# Deno : moteur JavaScript exigé par yt-dlp pour YouTube.
+import deno
+
+binaries.append((deno.find_deno_bin(), "deno"))
 
 a = Analysis(
     ["scripts/launcher.py"],

@@ -64,7 +64,7 @@ C.Popup {
     FolderDialog {
         id: folderDialog
         title: "Dossier d'export"
-        currentFolder: "file:///" + backend.outputDir
+        currentFolder: backend.outputDirUrl
         onAccepted: backend.setOutputDirUrl(selectedFolder)
     }
 

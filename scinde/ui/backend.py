@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -197,6 +198,10 @@ class Backend(QObject):
     @Property("QVariantList", constant=True)
     def formats(self):
         return [{"value": k, "label": k.upper(), "description": v} for k, v in FORMATS.items()]
+
+    @Property(QUrl, notify=settingsChanged)
+    def outputDirUrl(self) -> QUrl:
+        return QUrl.fromLocalFile(self._settings.output_dir)
 
     @Slot(str)
     def setOutputDirUrl(self, url: str) -> None:
@@ -476,7 +481,9 @@ class Backend(QObject):
         self._runtime_state, self._runtime_progress = state, progress
         self._runtime_message, self._runtime_detail = message, detail
         self.runtimeChanged.emit()
-        if state == "ready" and was != "ready":
+        if state == "ready" and "torch" in sys.modules and was == "installing" and self._engine_ok:
+            self.toast.emit("Nouveau moteur IA installé : redémarre Scinde pour l'utiliser.", "info", "")
+        elif state == "ready" and was != "ready":
             self.toast.emit("Moteur IA installé : tu peux séparer des morceaux.", "success", "")
             self._engine_label = "Démarrage…"
             self.engineChanged.emit()
