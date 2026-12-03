@@ -2,6 +2,8 @@
 
 ## 0.1.4
 
+Changer de modèle après coup, et une barre de lecture mieux placée.
+
 - **Regénérer** : refais la séparation d'un morceau avec un autre modèle, sans le retélécharger. Choisis le modèle à gauche, puis clique sur *Regénérer* dans le mixeur ou sur une carte de l'historique. La nouvelle séparation s'ajoute à l'historique, à côté de l'ancienne
 - **Barre de lecture** : elle ne s'étire plus sur toute la largeur des grands écrans, elle reste centrée entre les panneaux
 
