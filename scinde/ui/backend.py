@@ -347,6 +347,22 @@ class Backend(QObject):
             return
         self._load(entry)
 
+    @Slot(str)
+    def regenerate(self, entry_id: str) -> None:
+        """Refait la séparation d'un morceau avec le modèle choisi actuellement."""
+        entry = self._history.get(entry_id)
+        if entry is None or self._engine_missing():
+            return
+        source = Path(entry.source)
+        if source.is_file():
+            req = self._request(source=source, title=entry.title, url=entry.url)
+        elif entry.url:  # fichier téléchargé supprimé : on le retélécharge
+            req = self._request(url=entry.url, title=entry.title)
+        else:
+            self.toast.emit("Le fichier d'origine de ce morceau est introuvable.", "error", "")
+            return
+        self._submit(req)
+
     @Slot(str, bool)
     def removeEntry(self, entry_id: str, delete_files: bool) -> None:
         if self._player.entryId == entry_id:

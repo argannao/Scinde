@@ -50,9 +50,13 @@ Window {
 
     Transport {
         id: transport
+        // Centrée entre les panneaux, sans s'étirer sur les grands écrans.
+        readonly property real area: mixer.x - (side.x + side.width)
         backdrop: scene
         height: 76
-        anchors { left: side.right; right: mixer.left; bottom: parent.bottom; margins: win.margin; leftMargin: 28; rightMargin: 28 }
+        width: Math.min(820, area - 56)
+        x: side.x + side.width + (area - width) / 2
+        anchors { bottom: parent.bottom; bottomMargin: win.margin }
     }
 
     // Invitation au centre tant que rien n'est chargé.

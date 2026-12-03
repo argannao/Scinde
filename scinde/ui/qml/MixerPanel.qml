@@ -37,6 +37,17 @@ GlassPanel {
             }
         }
 
+        // Refaire la séparation avec le modèle choisi à gauche.
+        GlassButton {
+            Layout.fillWidth: true
+            visible: root.player.loaded
+            compact: true
+            iconName: "layers"
+            iconSize: 15
+            text: "Regénérer avec le modèle " + (backend.models.find(m => m.name === backend.model) || {}).label
+            onClicked: backend.regenerate(root.player.entryId)
+        }
+
         // Tranches.
         ListView {
             id: strips

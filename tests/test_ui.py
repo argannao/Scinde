@@ -39,3 +39,32 @@ def test_main_qml_loads(tmp_path, monkeypatch):
         del engine
     finally:
         qInstallMessageHandler(None)
+
+
+def test_regenerate_reuses_source_or_link(tmp_path, monkeypatch):
+    monkeypatch.setenv("SCINDE_HOME", str(tmp_path))
+    monkeypatch.setenv("QT_QPA_PLATFORM", os.environ.get("QT_QPA_PLATFORM", "offscreen"))
+    from pathlib import Path
+
+    from PySide6.QtGui import QGuiApplication
+
+    from scinde.separator import SeparationResult
+    from scinde.ui.backend import Backend
+
+    QGuiApplication.instance() or QGuiApplication([])
+    backend = Backend()
+    sent = []
+    monkeypatch.setattr(backend, "_submit", sent.append)
+    monkeypatch.setattr(backend, "_runtime_state", "ready")
+    backend.model = "htdemucs_6s"
+
+    song = tmp_path / "morceau.wav"
+    song.write_bytes(b"x")
+    e = backend._history.add(SeparationResult(song, "Morceau", "htdemucs", tmp_path, {}, url="https://youtu.be/a"))
+    backend.regenerate(e.id)
+    assert sent[-1].source == song and sent[-1].model == "htdemucs_6s" and sent[-1].title == "Morceau"
+
+    song.unlink()  # fichier supprimé : on repasse par le lien
+    backend.regenerate(e.id)
+    assert sent[-1].source is None and sent[-1].url == "https://youtu.be/a"
+    backend.shutdown()

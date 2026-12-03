@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 0.1.4
+
+- **Regénérer** : refais la séparation d'un morceau avec un autre modèle, sans le retélécharger. Choisis le modèle à gauche, puis clique sur *Regénérer* dans le mixeur ou sur une carte de l'historique. La nouvelle séparation s'ajoute à l'historique, à côté de l'ancienne
+- **Barre de lecture** : elle ne s'étire plus sur toute la largeur des grands écrans, elle reste centrée entre les panneaux
+
 ## 0.1.3
 
 **Scinde** sépare un morceau en pistes (voix, batterie, basse, guitare, piano…) grâce à l'IA Demucs, avec un mixeur et un visualiseur 3D. Cette version corrige plusieurs points avant la diffusion.

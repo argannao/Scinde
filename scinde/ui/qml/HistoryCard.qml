@@ -42,6 +42,14 @@ Rectangle {
                 elide: Text.ElideRight
             }
             GlassButton {
+                visible: hover.hovered
+                compact: true
+                implicitHeight: 28
+                iconName: "layers"
+                iconSize: 14
+                onClicked: backend.regenerate(card.entryId)  // avec le modèle choisi à gauche
+            }
+            GlassButton {
                 visible: hover.hovered && card.available
                 compact: true
                 implicitHeight: 28
