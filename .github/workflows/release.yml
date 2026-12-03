@@ -81,8 +81,8 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "Scinde.exe $a a échoué ($($p.ExitCode))" }
           }
           Run "models" 2
-          Run "runtime status" 2
           Run "runtime install cpu" 15
+          Run "runtime status" 2
           Run "selftest --device cpu" 10
 
       - name: Installeur
