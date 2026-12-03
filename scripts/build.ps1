@@ -26,6 +26,8 @@ if ($LASTEXITCODE -ne 0) { throw "Les tests ont échoué, build annulé." }
     --collect-all lameenc `
     --collect-all soundfile `
     --collect-all sounddevice `
+    --collect-all imageio_ffmpeg `
+    --collect-submodules yt_dlp `
     scinde\__main__.py
 
 Write-Host "`nOK : dist\Scinde\Scinde.exe"

@@ -1,6 +1,8 @@
 """Ligne de commande de Scinde (en attendant l'interface).
 
-    python -m scinde separate morceau.mp3 [autres fichiers…] --model htdemucs_ft --format flac
+    python -m scinde separate morceau.mp3 "https://youtu.be/…" --model htdemucs_ft
+    python -m scinde separate morceau.mp3 --export --stems vocals,bass --merge --format mp3
+    python -m scinde export <id> --stems drums --format wav
     python -m scinde models
     python -m scinde history
     python -m scinde device
@@ -47,56 +49,88 @@ def cmd_history(_args) -> int:
         print("Historique vide.")
     for e in entries:
         flag = "" if e.available else "  [fichiers introuvables]"
-        print(f"{e.created}  {e.title}  ({e.model}, {e.fmt}, {_fmt_time(e.duration)}){flag}\n    {e.folder}")
+        stems = ",".join(e.stems)
+        print(f"[{e.id}] {e.created}  {e.title}  ({e.model}, {_fmt_time(e.duration)}){flag}\n    pistes : {stems}")
+    return 0
+
+
+def _export(entry, args, settings) -> None:
+    from .export import export_stems
+    from .models import stem_label
+
+    selected = args.stems.split(",") if args.stems else list(entry.stems)
+    paths = export_stems(
+        entry.stem_paths,
+        selected,
+        args.out or settings.output_dir,
+        entry.title,
+        args.format or settings.fmt,
+        merge=args.merge,
+        labels={s: stem_label(s) for s in entry.stems},
+        wav_bits=settings.wav_bits,
+        mp3_bitrate=settings.mp3_bitrate,
+    )
+    for path in paths:
+        print(f"  → {path}")
+
+
+def cmd_export(args) -> int:
+    from .history import History
+
+    entry = History().get(args.id)
+    if entry is None or not entry.available:
+        print("Entrée introuvable dans l'historique (voir : python -m scinde history).", file=sys.stderr)
+        return 1
+    _export(entry, args, Settings.load())
     return 0
 
 
 def cmd_separate(args) -> int:
+    from .downloader import is_url
     from .history import History
     from .jobs import JobQueue, JobStatus
     from .separator import SeparationRequest, Separator
 
     settings = Settings.load()
-    files = [Path(f) for f in args.files]
-    bad = [f for f in files if not f.is_file() or not is_supported(f)]
-    if bad:
-        for f in bad:
-            print(f"Ignoré (introuvable ou format non pris en charge) : {f}", file=sys.stderr)
-        files = [f for f in files if f not in bad]
-    if not files:
+    requests = []
+    for item in args.inputs:
+        common = dict(
+            model=args.model or settings.model,
+            two_stems=args.two_stems if args.two_stems is not None else settings.two_stems,
+            shifts=args.shifts or settings.shifts,
+        )
+        if is_url(item):
+            requests.append(SeparationRequest(url=item, **common))
+        elif Path(item).is_file() and is_supported(item):
+            requests.append(SeparationRequest(source=Path(item), **common))
+        else:
+            print(f"Ignoré (introuvable ou format non pris en charge) : {item}", file=sys.stderr)
+    if not requests:
         return 1
 
     queue = JobQueue(Separator(args.device or settings.device), History())
     last = {}
 
     def show(job):
+        name = job.request.display_name[:40]
         if job.status is JobStatus.RUNNING:
             pct = int(job.progress * 100)
             if last.get(job.id) != (pct, job.message):
                 last[job.id] = (pct, job.message)
-                print(f"\r[{job.request.source.name}] {pct:3d}%  {job.message:<40}", end="", flush=True)
+                print(f"\r[{name}] {pct:3d}%  {job.message:<40}", end="", flush=True)
         elif job.finished:
             print()
             if job.status is JobStatus.DONE:
                 r = job.result
-                print(f"  ✓ {len(r.stems)} pistes en {_fmt_time(r.elapsed)} ({r.device}) → {r.folder}")
+                print(f"  ✓ {len(r.stems)} pistes en {_fmt_time(r.elapsed)} ({r.device}) [{job.entry.id}]")
+                if args.export:
+                    _export(job.entry, args, settings)
             else:
                 print(f"  ✗ {job.message}")
 
     queue.subscribe(show)
-    for f in files:
-        queue.submit(
-            SeparationRequest(
-                source=f,
-                output_dir=Path(args.out or settings.output_dir),
-                model=args.model or settings.model,
-                fmt=args.format or settings.fmt,
-                two_stems=args.two_stems if args.two_stems is not None else settings.two_stems,
-                shifts=args.shifts or settings.shifts,
-                wav_bits=settings.wav_bits,
-                mp3_bitrate=settings.mp3_bitrate,
-            )
-        )
+    for req in requests:
+        queue.submit(req)
     try:
         queue.wait()
     except KeyboardInterrupt:
@@ -112,15 +146,26 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--version", action="version", version=f"Scinde {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("separate", help="séparer un ou plusieurs fichiers")
-    s.add_argument("files", nargs="+")
+    def export_opts(sp):
+        sp.add_argument("--stems", help="pistes à exporter, ex. vocals,bass (par défaut : toutes)")
+        sp.add_argument("--merge", action="store_true", help="mixer les pistes choisies en un seul fichier")
+        sp.add_argument("-f", "--format", choices=list(FORMATS))
+        sp.add_argument("-o", "--out", help="dossier d'export")
+
+    s = sub.add_parser("separate", help="séparer des fichiers ou des liens (YouTube…)")
+    s.add_argument("inputs", nargs="+", metavar="fichier_ou_lien")
     s.add_argument("-m", "--model", choices=list(MODELS))
-    s.add_argument("-f", "--format", choices=list(FORMATS))
-    s.add_argument("-o", "--out", help="dossier de sortie")
     s.add_argument("--two-stems", metavar="PISTE", help="ex. vocals → voix + instrumental")
     s.add_argument("--shifts", type=int, help="passes supplémentaires (qualité ↑, vitesse ↓)")
     s.add_argument("--device", choices=["auto", "cuda", "cpu"])
+    s.add_argument("--export", action="store_true", help="exporter tout de suite après la séparation")
+    export_opts(s)
     s.set_defaults(func=cmd_separate)
+
+    e = sub.add_parser("export", help="exporter les pistes d'une séparation de l'historique")
+    e.add_argument("id")
+    export_opts(e)
+    e.set_defaults(func=cmd_export)
 
     sub.add_parser("models", help="lister les modèles").set_defaults(func=cmd_models)
     sub.add_parser("history", help="afficher l'historique").set_defaults(func=cmd_history)

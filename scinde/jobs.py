@@ -131,8 +131,20 @@ class JobQueue:
             job.progress, job.message = p, msg
             self._emit(job)
 
+        req = job.request
         try:
-            job.result = self.separator.separate(job.request, on_progress, job._cancel)
+            if req.source is None and req.url:
+                # Le téléchargement occupe les 15 premiers % de la barre.
+                from .downloader import download_audio
+
+                dl = download_audio(req.url, lambda p, m: on_progress(p * 0.15, m), job._cancel)
+                req.source = dl.path
+                req.title = req.title or dl.title
+                self._emit(job)
+                sep_progress = lambda p, m: on_progress(0.15 + p * 0.85, m)  # noqa: E731
+            else:
+                sep_progress = on_progress
+            job.result = self.separator.separate(req, sep_progress, job._cancel)
             if self.history is not None:
                 job.entry = self.history.add(job.result)
             job.status, job.progress, job.message = JobStatus.DONE, 1.0, "Terminé"

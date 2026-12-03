@@ -46,11 +46,12 @@ def test_separation_wav_and_progress(separator, song, tmp_path):
     from scinde.separator import SeparationRequest
 
     steps = []
-    req = SeparationRequest(song, tmp_path / "out", model="htdemucs", fmt="wav")
+    req = SeparationRequest(song, library=tmp_path / "lib", model="htdemucs")
     res = separator.separate(req, lambda p, m: steps.append(p))
     assert set(res.stems) == {"drums", "bass", "other", "vocals"}
     assert res.folder.name == "Mon morceau - htdemucs"
     for path in res.stems.values():
+        assert path.suffix == ".flac"
         info = sf.info(path)
         assert info.samplerate == 44100 and info.channels == 2
         assert abs(info.frames / 44100 - 3.0) < 0.01
@@ -63,13 +64,27 @@ def test_separation_wav_and_progress(separator, song, tmp_path):
     assert res2.folder.name == "Mon morceau - htdemucs (2)"
 
 
-def test_two_stems_and_mp3(separator, song, tmp_path):
+def test_two_stems_and_selective_export(separator, song, tmp_path):
+    from scinde.export import export_stems
     from scinde.separator import SeparationRequest
 
-    req = SeparationRequest(song, tmp_path / "out", fmt="mp3", two_stems="vocals")
-    res = separator.separate(req)
+    res = separator.separate(SeparationRequest(song, two_stems="vocals"))
     assert set(res.stems) == {"vocals", "no_vocals"}
-    assert all(p.suffix == ".mp3" and p.stat().st_size > 1000 for p in res.stems.values())
+    assert res.folder.parent.name == "library"
+
+    labels = {"vocals": "Voix", "no_vocals": "Instrumental"}
+    files = export_stems(res.stems, ["vocals"], tmp_path / "exp", "Mon/morceau", "mp3", labels=labels)
+    assert [f.name for f in files] == ["Mon_morceau - Voix.mp3"] and files[0].stat().st_size > 1000
+    again = export_stems(res.stems, ["vocals"], tmp_path / "exp", "Mon/morceau", "mp3", labels=labels)
+    assert again[0].name == "Mon_morceau - Voix (2).mp3"  # jamais d'écrasement
+
+    merged = export_stems(res.stems, ["vocals", "no_vocals"], tmp_path / "exp", "Titre", "wav", merge=True, labels=labels)
+    assert merged[0].name == "Titre (Voix + Instrumental).wav"
+    mix = sf.read(merged[0])[0]
+    parts = sum(sf.read(res.stems[s])[0] for s in ("vocals", "no_vocals"))
+    assert np.allclose(mix, np.clip(parts, -1, 1), atol=1e-3)
+    with pytest.raises(ValueError):
+        export_stems(res.stems, ["guitar"], tmp_path / "exp", "T")
 
 
 def test_cancel(separator, song, tmp_path):
@@ -78,7 +93,7 @@ def test_cancel(separator, song, tmp_path):
     ev = threading.Event()
     ev.set()
     with pytest.raises(Cancelled):
-        separator.separate(SeparationRequest(song, tmp_path / "out"), cancel=ev)
+        separator.separate(SeparationRequest(song), cancel=ev)
 
 
 def test_queue_history_and_mixer(separator, song, tmp_path):
@@ -89,8 +104,8 @@ def test_queue_history_and_mixer(separator, song, tmp_path):
 
     history = History()
     q = JobQueue(separator, history)
-    job = q.submit(SeparationRequest(song, tmp_path / "out", fmt="flac"))
-    bad = q.submit(SeparationRequest(tmp_path / "absent.wav", tmp_path / "out"))
+    job = q.submit(SeparationRequest(song))
+    bad = q.submit(SeparationRequest(tmp_path / "absent.wav"))
     assert q.wait(120)
     assert job.status is JobStatus.DONE, job.error
     assert bad.status is JobStatus.FAILED and "introuvable" in bad.error
@@ -137,3 +152,27 @@ def test_settings_roundtrip():
     s.save()
     s2 = Settings.load()
     assert (s2.model, s2.fmt, s2.shifts) == ("htdemucs_6s", "flac", 10)
+
+
+def test_download_then_separate(separator, song, monkeypatch):
+    """Un lien passe par le téléchargement (simulé) puis la séparation."""
+    import scinde.downloader as dl
+    from scinde.history import History
+    from scinde.jobs import JobQueue, JobStatus
+    from scinde.separator import SeparationRequest
+
+    assert dl.is_url("https://www.youtube.com/watch?v=abc") and not dl.is_url("C:/musique/a.mp3")
+
+    def fake_download(url, progress=None, cancel=None, dest_dir=None):
+        progress(0.5, "Téléchargement…")
+        return dl.Download(path=song, title="Titre YouTube", url=url)
+
+    monkeypatch.setattr(dl, "download_audio", fake_download)
+    seen = []
+    q = JobQueue(separator, History())
+    q.subscribe(lambda j: seen.append(j.progress))
+    job = q.submit(SeparationRequest(url="https://youtu.be/abc"))
+    assert q.wait(120) and job.status is JobStatus.DONE, job.error
+    assert job.entry.title == "Titre YouTube" and job.entry.url == "https://youtu.be/abc"
+    assert 0.075 in seen and seen == sorted(seen)
+    q.shutdown()

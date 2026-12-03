@@ -14,6 +14,7 @@ import numpy as np
 
 from .audio_io import load_audio
 from .export import write_audio
+from .paths import library_dir
 from .models import get_model_info
 from .paths import models_dir
 
@@ -26,34 +27,57 @@ class Cancelled(Exception):
 
 @dataclass
 class SeparationRequest:
-    source: Path
-    output_dir: Path
+    """Un fichier local (source) ou un lien (url) à télécharger d'abord."""
+
+    source: Path | None = None
+    url: str | None = None
+    title: str | None = None  # nom affiché ; par défaut le nom du fichier
     model: str = "htdemucs"
-    fmt: str = "wav"
     two_stems: str | None = None
     shifts: int = 1
     overlap: float = 0.25
-    wav_bits: int = 24
-    mp3_bitrate: int = 320
+    library: Path | None = None  # où ranger les pistes ; par défaut la bibliothèque de l'appli
 
     def __post_init__(self) -> None:
-        self.source = Path(self.source)
-        self.output_dir = Path(self.output_dir)
+        if self.source is None and not self.url:
+            raise ValueError("Il faut un fichier ou un lien.")
+        if self.source is not None:
+            self.source = Path(self.source)
+        if self.library is not None:
+            self.library = Path(self.library)
         info = get_model_info(self.model)
         if self.two_stems is not None and self.two_stems not in info.stems:
             raise ValueError(f"La piste {self.two_stems!r} n'existe pas dans le modèle {self.model}.")
+
+    @property
+    def display_name(self) -> str:
+        if self.title:
+            return self.title
+        if self.source is not None:
+            return self.source.stem
+        return self.url or ""
 
 
 @dataclass
 class SeparationResult:
     source: Path
+    title: str
     model: str
-    fmt: str
     folder: Path
     stems: dict[str, Path] = field(default_factory=dict)
     duration: float = 0.0  # durée du morceau (s)
     elapsed: float = 0.0  # temps de traitement (s)
     device: str = "cpu"
+    url: str | None = None
+
+
+LIBRARY_FORMAT = "flac"  # sans perte ; l'export choisit ensuite le format final
+
+
+def safe_name(name: str) -> str:
+    """Nom de dossier/fichier valide sous Windows."""
+    cleaned = "".join("_" if c in '<>:"/\\|?*' or ord(c) < 32 else c for c in name).strip(" .")
+    return cleaned[:120] or "Sans titre"
 
 
 def resolve_device(device: str = "auto") -> str:
@@ -172,6 +196,8 @@ class Separator:
             if cancel is not None and cancel.is_set():
                 raise Cancelled()
 
+        if req.source is None:
+            raise ValueError("Aucun fichier à séparer (le téléchargement n'a pas eu lieu).")
         start = time.perf_counter()
         report(0.0, "Chargement du modèle…")
         model = self.load_model(req.model)
@@ -211,14 +237,14 @@ class Separator:
             rest = sum(a for n, a in stems.items() if n != req.two_stems)
             stems = {req.two_stems: keep, f"no_{req.two_stems}": rest}
 
-        folder = unique_folder(req.output_dir / f"{req.source.stem} - {req.model}")
-        result = SeparationResult(req.source, req.model, req.fmt, folder, duration=duration, device=device)
+        title = req.display_name
+        base = req.library or library_dir()
+        folder = unique_folder(base / safe_name(f"{title} - {req.model}"))
+        result = SeparationResult(req.source, title, req.model, folder, duration=duration, device=device, url=req.url)
         for i, (name, data) in enumerate(stems.items()):
             check()
             report(0.9 + 0.1 * i / len(stems), f"Écriture : {name}…")
-            result.stems[name] = write_audio(
-                folder / name, data, model.samplerate, req.fmt, wav_bits=req.wav_bits, mp3_bitrate=req.mp3_bitrate
-            )
+            result.stems[name] = write_audio(folder / name, data, model.samplerate, LIBRARY_FORMAT)
         result.elapsed = time.perf_counter() - start
         report(1.0, "Terminé")
         return result

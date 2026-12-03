@@ -11,6 +11,9 @@ dependencies = [
     "soundfile>=0.12",     # lit aussi le MP3
     "lameenc",
     "sounddevice",
+    "yt-dlp",
+    "imageio-ffmpeg",      # ffmpeg embarqué : décodage YouTube/M4A/OPUS sans installation
+    "PySide6>=6.8",
 ]
 
 [project.optional-dependencies]

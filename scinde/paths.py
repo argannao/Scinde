@@ -31,6 +31,20 @@ def models_dir() -> Path:
     return d
 
 
+def library_dir() -> Path:
+    """Pistes séparées (FLAC sans perte) utilisées par le lecteur et l'historique."""
+    d = app_dir() / "library"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def downloads_dir() -> Path:
+    """Audio téléchargé depuis YouTube & co."""
+    d = app_dir() / "downloads"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def default_output_dir() -> Path:
     music = Path.home() / "Music"
     return (music if music.is_dir() else Path.home()) / APP_NAME

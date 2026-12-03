@@ -20,12 +20,12 @@ class HistoryEntry:
     source: str
     title: str
     model: str
-    fmt: str
     folder: str
     stems: dict[str, str]
     duration: float
     elapsed: float
     device: str
+    url: str | None = None
     created: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
     @property
@@ -47,7 +47,8 @@ class History:
     def _load(self) -> list[HistoryEntry]:
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
-            return [HistoryEntry(**e) for e in raw]
+            known = set(HistoryEntry.__dataclass_fields__)
+            return [HistoryEntry(**{k: v for k, v in e.items() if k in known}) for e in raw]
         except (OSError, ValueError, TypeError):
             return []
 
@@ -69,14 +70,14 @@ class History:
         entry = HistoryEntry(
             id=uuid.uuid4().hex[:12],
             source=str(result.source),
-            title=result.source.stem,
+            title=result.title,
             model=result.model,
-            fmt=result.fmt,
             folder=str(result.folder),
             stems={k: str(v) for k, v in result.stems.items()},
             duration=round(result.duration, 2),
             elapsed=round(result.elapsed, 2),
             device=result.device,
+            url=result.url,
         )
         with self._lock:
             self._entries.append(entry)

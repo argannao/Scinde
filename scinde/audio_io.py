@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import numpy as np
 
+from .ffmpeg import ffmpeg_path
+
 # Formats lus directement par libsndfile (soundfile >= 0.12 gère aussi le MP3).
 NATIVE_EXTS = {".wav", ".flac", ".ogg", ".oga", ".mp3", ".aiff", ".aif"}
-# Formats qui demandent ffmpeg dans le PATH.
+# Formats décodés par ffmpeg (embarqué via imageio-ffmpeg).
 FFMPEG_EXTS = {".m4a", ".aac", ".wma", ".opus", ".mp4", ".mkv", ".webm", ".mov"}
 SUPPORTED_EXTS = NATIVE_EXTS | FFMPEG_EXTS
 
@@ -43,12 +44,9 @@ def _read_soundfile(path: Path) -> tuple[np.ndarray, int]:
 
 
 def _read_ffmpeg(path: Path, samplerate: int, channels: int) -> np.ndarray:
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = ffmpeg_path()
     if not ffmpeg:
-        raise AudioLoadError(
-            f"Le format {path.suffix} nécessite ffmpeg, introuvable dans le PATH. "
-            "Convertis le fichier en WAV/MP3/FLAC ou installe ffmpeg."
-        )
+        raise AudioLoadError(f"Le format {path.suffix} nécessite ffmpeg, introuvable.")
     cmd = [ffmpeg, "-v", "error", "-i", str(path), "-f", "f32le", "-ac", str(channels), "-ar", str(samplerate), "-"]
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # pas de console qui clignote sous Windows
     proc = subprocess.run(cmd, capture_output=True, creationflags=flags)
@@ -80,7 +78,7 @@ def load_audio(path: str | Path, samplerate: int, channels: int = 2) -> np.ndarr
         try:
             data, sr = _read_soundfile(path)
         except Exception as exc:  # libsndfile trop ancienne, fichier exotique…
-            if not shutil.which("ffmpeg"):
+            if not ffmpeg_path():
                 raise AudioLoadError(f"Impossible de lire {path.name} : {exc}") from exc
         else:
             if data.shape[0] == 0:

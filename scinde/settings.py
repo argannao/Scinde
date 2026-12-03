@@ -13,9 +13,10 @@ from .paths import app_dir, default_output_dir
 
 @dataclass
 class Settings:
-    output_dir: str = field(default_factory=lambda: str(default_output_dir()))
+    output_dir: str = field(default_factory=lambda: str(default_output_dir()))  # dossier d'export
+    export_merge: bool = False  # exporter les pistes choisies en un seul fichier
     model: str = DEFAULT_MODEL
-    fmt: str = "wav"
+    fmt: str = "wav"  # format d'export
     mp3_bitrate: int = 320
     wav_bits: int = 24  # 16, 24 ou 32 (float)
     device: str = "auto"  # auto, cuda, cpu
