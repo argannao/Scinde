@@ -1,5 +1,21 @@
 # Journal des versions
 
+## 0.1.1
+
+Première version publiée de **Scinde** (la 0.1.0 n'a pas pu être construite), avec un moteur IA qui s'adapte à ta carte graphique.
+
+### Nouveau
+- **Moteur IA adapté à ta carte** : Scinde détecte ta carte NVIDIA et ton pilote, puis installe la version de PyTorch qui leur correspond (RTX 50xx, 40xx, 30xx, 20xx, et les GTX plus anciennes)
+- La fenêtre d'installation affiche la **carte, le pilote et la version CUDA** détectés
+- Si ton **pilote est trop ancien**, Scinde le dit clairement et indique quoi mettre à jour ; la version processeur reste disponible
+
+### Rappel : ce que fait Scinde
+- **Sépare** un morceau en pistes (voix, batterie, basse, guitare, piano…) avec l'IA Demucs, depuis un fichier ou un **lien YouTube**
+- **Visualiseur 3D** : chaque source est un anneau de fils lumineux qui réagit à son spectre
+- **Mixeur** : volume, mute et solo par piste
+- **Export à la carte** : les pistes choisies, séparées ou mixées en un seul fichier, en WAV, FLAC ou MP3
+- **Historique** et **mises à jour automatiques**
+
 ## 0.1.0
 
 Première version de **Scinde**, la refonte complète de Stem Separator : une appli Windows qui sépare un morceau en pistes (voix, batterie, basse, guitare, piano…) grâce à l'IA Demucs, avec un mixeur et un visualiseur 3D.
