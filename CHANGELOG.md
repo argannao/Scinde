@@ -2,13 +2,23 @@
 
 ## 0.1.0
 
-Première version de Scinde, la refonte de Stem Separator.
+Première version de **Scinde**, la refonte complète de Stem Separator : une appli Windows qui sépare un morceau en pistes (voix, batterie, basse, guitare, piano…) grâce à l'IA Demucs, avec un mixeur et un visualiseur 3D.
 
-- **Séparation par IA** (Demucs) : modèles Standard, Haute qualité, 6 pistes (guitare, piano) et MDX Extra, mode voix + instrumental
-- **Fichiers ou liens** : glisser-déposer, parcourir, ou coller un lien YouTube ; file d'attente annulable
-- **Visualiseur 3D** : une fosse en terrasses, chaque source est un anneau de fils lumineux qui réagit à son spectre
-- **Mixeur** : volume, mute, solo et niveau par piste, lecture, boucle
-- **Export à la carte** : choix des pistes, en fichiers séparés ou mixées en un seul, en WAV, FLAC ou MP3
-- **Historique** des séparations, réécoutables et réexportables
-- **Mises à jour automatiques** : téléchargées en arrière-plan, installées au redémarrage
-- **Moteur IA téléchargé au premier lancement** : version carte NVIDIA (RTX 50xx comprises) ou processeur
+### Séparer
+- Glisse tes fichiers dans la fenêtre, parcours ton disque, ou **colle un lien YouTube**
+- 4 modèles : **Standard**, **Haute qualité**, **6 pistes** (ajoute guitare et piano) et **MDX Extra**
+- Mode **voix + instrumental** pour le karaoké
+- File d'attente : plusieurs morceaux à la suite, avec progression et annulation
+- Accélération **GPU NVIDIA** (RTX 50xx comprises), repli automatique sur le processeur
+
+### Écouter et mixer
+- **Visualiseur 3D** : chaque source est un anneau de fils lumineux de sa couleur, qui réagit à son spectre en temps réel
+- Volume, **mute** et **solo** par piste, VU-mètres, lecture, boucle (Espace = lecture/pause)
+
+### Exporter
+- **Choisis les pistes** à exporter : en fichiers séparés ou **mixées en un seul**
+- **WAV** (16, 24 ou 32 bits), **FLAC** ou **MP3** (jusqu'à 320 kb/s)
+- **Historique** : chaque séparation se réécoute et se réexporte quand tu veux
+
+### Mises à jour
+- Vérification automatique ; la nouvelle version se télécharge en arrière-plan et s'installe au redémarrage
