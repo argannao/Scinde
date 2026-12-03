@@ -9,7 +9,8 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from .. import __version__
+from .. import __version__, runtime
+from ..net import Cancelled as DownloadCancelled
 from ..audio_io import is_supported
 from ..downloader import is_url
 from ..export import FORMATS, export_stems
@@ -18,6 +19,7 @@ from ..jobs import Job, JobQueue, JobStatus
 from ..models import MODELS, stem_label
 from ..separator import SeparationRequest, Separator
 from ..settings import Settings
+from ..updater import Updater
 from .colors import stem_color
 from .listmodel import DictListModel
 from .player import Player
@@ -65,6 +67,11 @@ class Backend(QObject):
     toast = Signal(str, str, str)  # message, type (info/success/error), dossier à ouvrir
     exportFinished = Signal(bool)
     activeJobsChanged = Signal()
+    runtimeChanged = Signal()
+    runtimeNeeded = Signal()
+    updateChanged = Signal()
+    _runtimeEvent = Signal(str, float, str, str)  # état, progression, message, détail
+    _updateEvent = Signal(object)
     _jobEvent = Signal(object)
     _engineReady = Signal(str, bool)
     _exportDone = Signal(object, object)
@@ -96,7 +103,29 @@ class Backend(QObject):
         self._exportDone.connect(self._on_export_done)
         self._player.loadedChanged.connect(self._refresh_history)
         self._refresh_history()
-        threading.Thread(target=self._warm_up, daemon=True).start()
+
+        # Moteur IA (PyTorch) : déjà là, ou à installer au premier lancement du .exe.
+        self._runtime_state = runtime.status()
+        self._runtime_progress = 0.0
+        self._runtime_message = ""
+        self._runtime_detail = ""
+        self._runtime_cancel: threading.Event | None = None
+        self._has_nvidia = runtime.has_nvidia_gpu()
+        self._runtimeEvent.connect(self._on_runtime)
+        if self._runtime_state in ("ready", "dev"):
+            threading.Thread(target=self._warm_up, daemon=True).start()
+        else:
+            self._engine_label = "Moteur IA à installer"
+
+        # Mises à jour.
+        self._update: dict = {"state": "none"}
+        self._updateEvent.connect(self._on_update)
+        self._updater = Updater(self._updateEvent.emit)
+        self._updater.start()
+        self._previous_version = self._settings.last_version
+        if self._settings.last_version != __version__:
+            self._settings.last_version = __version__
+            self._settings.save()
 
     # -- moteur ------------------------------------------------------------------
     def _warm_up(self) -> None:
@@ -185,6 +214,8 @@ class Backend(QObject):
     @Slot("QVariantList", result=int)
     def addFiles(self, urls) -> int:
         """Fichiers glissés/choisis ; un lien web glissé depuis le navigateur marche aussi."""
+        if self._engine_missing():
+            return 0
         added, ignored = 0, []
         for raw in urls:
             text = raw.toString() if isinstance(raw, QUrl) else str(raw)
@@ -204,10 +235,19 @@ class Backend(QObject):
     @Slot(str, result=bool)
     def addUrl(self, text: str) -> bool:
         text = text.strip()
+        if self._engine_missing():
+            return False
         if not is_url(text):
             self.toast.emit("Ce n'est pas un lien valide.", "error", "")
             return False
         self._submit(self._request(url=text))
+        return True
+
+    def _engine_missing(self) -> bool:
+        if self._runtime_state in ("ready", "dev"):
+            return False
+        self.toast.emit("Installe d'abord le moteur IA pour séparer des morceaux.", "error", "")
+        self.runtimeNeeded.emit()
         return True
 
     def _submit(self, req: SeparationRequest) -> None:
@@ -365,7 +405,107 @@ class Backend(QObject):
         if path:
             QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
+    # -- moteur IA ---------------------------------------------------------------
+    @Property(str, notify=runtimeChanged)
+    def runtimeState(self) -> str:
+        return self._runtime_state
+
+    @Property(float, notify=runtimeChanged)
+    def runtimeProgress(self) -> float:
+        return self._runtime_progress
+
+    @Property(str, notify=runtimeChanged)
+    def runtimeMessage(self) -> str:
+        return self._runtime_message
+
+    @Property(str, notify=runtimeChanged)
+    def runtimeDetail(self) -> str:
+        return self._runtime_detail
+
+    @Property(bool, constant=True)
+    def hasNvidia(self) -> bool:
+        return self._has_nvidia
+
+    @Slot(str)
+    def installRuntime(self, variant: str) -> None:
+        if self._runtime_state == "installing":
+            return
+        cancel = threading.Event()
+        self._runtime_cancel = cancel
+
+        def mb(n):
+            return f"{n / 1048576:,.0f}".replace(",", " ") + " Mo"
+
+        def on_progress(p, msg, done, total, bps):
+            detail = f"{mb(done)} / {mb(total)} · {mb(bps)}/s" if total else ""
+            self._runtimeEvent.emit("installing", p, msg, detail)
+
+        def work():
+            try:
+                runtime.install(variant, on_progress, cancel)
+                ok = runtime.activate()
+                self._runtimeEvent.emit("ready" if ok else "error", 1.0,
+                                        "Moteur IA installé." if ok else "Installé, mais PyTorch ne se charge pas.", "")
+            except DownloadCancelled:
+                self._runtimeEvent.emit("missing", 0.0, "Installation annulée.", "")
+            except Exception as exc:
+                self._runtimeEvent.emit("error", 0.0, f"Échec : {exc}", "")
+
+        self._runtimeEvent.emit("installing", 0.0, "Préparation…", "")
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot()
+    def cancelRuntime(self) -> None:
+        if self._runtime_cancel:
+            self._runtime_cancel.set()
+
+    def _on_runtime(self, state: str, progress: float, message: str, detail: str) -> None:
+        was = self._runtime_state
+        self._runtime_state, self._runtime_progress = state, progress
+        self._runtime_message, self._runtime_detail = message, detail
+        self.runtimeChanged.emit()
+        if state == "ready" and was != "ready":
+            self.toast.emit("Moteur IA installé : tu peux séparer des morceaux.", "success", "")
+            self._engine_label = "Démarrage…"
+            self.engineChanged.emit()
+            threading.Thread(target=self._warm_up, daemon=True).start()
+        elif state == "error":
+            self.toast.emit(message, "error", "")
+
+    # -- mises à jour --------------------------------------------------------------
+    @Property("QVariantMap", notify=updateChanged)
+    def updateInfo(self):
+        return self._update
+
+    @Property(str, constant=True)
+    def previousVersion(self) -> str:
+        return self._previous_version
+
+    @Slot()
+    def checkUpdate(self) -> None:
+        self._updater.check(manual=True)
+
+    @Slot()
+    def installUpdate(self) -> None:
+        if self._updater.install(relaunch=True):
+            from PySide6.QtGui import QGuiApplication
+
+            QGuiApplication.quit()
+
+    @Slot(str)
+    def openUrl(self, url: str) -> None:
+        if url.startswith("https://"):
+            QDesktopServices.openUrl(QUrl(url))
+
+    def _on_update(self, data: dict) -> None:
+        self._update = data
+        self.updateChanged.emit()
+
     # -- fermeture ---------------------------------------------------------------
     def shutdown(self) -> None:
+        self._updater.stop()
         self._player.mixer.close()
         self._queue.shutdown()
+        # Mise à jour téléchargée mais pas installée : elle s'installe à la fermeture.
+        if self._update.get("state") == "ready":
+            self._updater.install(relaunch=False)

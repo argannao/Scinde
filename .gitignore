@@ -7,3 +7,4 @@ dist/
 *.spec.bak
 .pytest_cache/
 *.egg-info/
+scinde/_build.py

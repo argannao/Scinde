@@ -1,0 +1,101 @@
+# Construit Scinde pour Windows et publie l'installeur + la version portable dans une release.
+# - Automatique : en poussant un tag v* (ex. git tag v0.2.0 && git push origin v0.2.0)
+# - Manuel : onglet Actions → Release → Run workflow, avec le tag d'une release existante
+#
+# Le tag donne la version. Les notes de la release viennent de CHANGELOG.md (section « ## x.y.z »).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag à construire (ex. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Version depuis le tag
+        run: |
+          $v = $env:TAG -replace '^[A-Za-z]+', ''
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          (Get-Content scinde/__init__.py -Raw) -replace '__version__ = ".*?"', "__version__ = `"$v`"" | Set-Content scinde/__init__.py -NoNewline
+          Write-Host "Scinde $v"
+
+      - name: Dépendances (PyTorch CPU pour les tests)
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[dev]"
+
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
+
+      - name: Version de PyTorch téléchargée au premier lancement
+        run: |
+          python scripts/write_build_info.py
+          python -c "from scinde import runtime as r; [print(v, [w.url for w in r.resolve(v)]) for v in ('gpu', 'cpu')]"
+
+      - name: Build du .exe
+        run: pyinstaller --noconfirm --clean scinde.spec
+
+      - name: Test du .exe (moteur IA CPU + vraie séparation)
+        run: |
+          $env:SCINDE_HOME = "$env:RUNNER_TEMP\scinde-home"
+          $env:SCINDE_RUNTIME = "$env:RUNNER_TEMP\scinde-runtime"
+          $log = "$env:SCINDE_HOME\scinde.log"
+          function Run($a) {
+            $p = Start-Process dist\Scinde\Scinde.exe -ArgumentList $a -Wait -PassThru
+            Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 15
+            if ($p.ExitCode -ne 0) { throw "Scinde.exe $a a échoué ($($p.ExitCode))" }
+          }
+          Run "models"
+          Run "runtime install cpu"
+          Run "selftest --device cpu"
+          if (-not (Select-String -Path $log -Pattern "^OK :" -Quiet)) { throw "selftest sans OK" }
+
+      - name: Installeur
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DMyAppVersion=$env:VERSION" installer\scinde.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup a échoué" }
+
+      - name: Version portable
+        run: Compress-Archive -Path dist\Scinde\* -DestinationPath "dist\Scinde-$env:VERSION-portable.zip" -CompressionLevel Optimal
+
+      - name: Notes de version
+        run: python scripts/release_notes.py $env:VERSION dist/notes.md
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Scinde ${{ env.VERSION }}
+          body_path: dist/notes.md
+          fail_on_unmatched_files: true
+          files: |
+            dist/Scinde-Setup-*.exe
+            dist/Scinde-*-portable.zip

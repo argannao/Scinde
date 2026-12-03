@@ -5,6 +5,7 @@ import "components"
 Item {
     id: root
     signal settingsRequested()
+    signal versionClicked(bool hasUpdate)
     implicitHeight: 72
     readonly property var player: backend.player
 
@@ -95,6 +96,45 @@ Item {
                     text: backend.engineLabel
                     color: Theme.textDim
                     font.pixelSize: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+        }
+
+        // Version : clic = vérifier les mises à jour (ou rouvrir la carte).
+        Rectangle {
+            id: versionChip
+            readonly property var upd: backend.updateInfo
+            readonly property bool hasUpdate: ["available", "progress", "ready", "manual"].indexOf(upd.state) >= 0
+            Layout.preferredHeight: 36
+            Layout.preferredWidth: verRow.implicitWidth + 26
+            radius: 18
+            color: verHover.hovered ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.04)
+            border.width: 1
+            border.color: hasUpdate ? Theme.alpha(Theme.accent, 0.6) : Theme.stroke
+            HoverHandler { id: verHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: root.versionClicked(versionChip.hasUpdate) }
+            Row {
+                id: verRow
+                anchors.centerIn: parent
+                spacing: 8
+                Rectangle {
+                    visible: versionChip.hasUpdate
+                    width: 7; height: 7; radius: 3.5
+                    color: Theme.accent
+                    anchors.verticalCenter: parent.verticalCenter
+                    SequentialAnimation on opacity {
+                        running: versionChip.hasUpdate
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0.25; duration: 800 }
+                        NumberAnimation { to: 1; duration: 800 }
+                    }
+                }
+                Text {
+                    text: "v" + backend.version
+                    color: versionChip.hasUpdate ? Theme.text : Theme.textDim
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }

@@ -7,6 +7,7 @@ import "components"
 C.Popup {
     id: root
     property Item backdrop: null
+    signal runtimeRequested()
     parent: C.Overlay.overlay
     anchors.centerIn: parent
     width: 500
@@ -45,7 +46,29 @@ C.Popup {
             GlassButton { compact: true; iconName: "close"; iconSize: 14; onClicked: root.close() }
         }
 
-        SectionLabel { text: "Calcul"; Layout.topMargin: 6 }
+        SectionLabel { text: "Moteur IA"; Layout.topMargin: 6 }
+        RowLayout {
+            Layout.fillWidth: true
+            Rectangle {
+                width: 8; height: 8; radius: 4
+                color: backend.engineReady ? Theme.accent : backend.runtimeState === "missing" ? Theme.warning : Theme.textFaint
+            }
+            Text {
+                Layout.fillWidth: true
+                text: backend.runtimeState === "missing" ? "Pas encore installé" : backend.engineLabel
+                color: Theme.textDim
+                font.pixelSize: 12
+                elide: Text.ElideRight
+            }
+            GlassButton {
+                visible: backend.runtimeState !== "dev"
+                compact: true
+                text: backend.runtimeState === "missing" ? "Installer…" : "Changer…"
+                onClicked: root.runtimeRequested()
+            }
+        }
+
+        SectionLabel { text: "Calcul" }
         Segmented {
             Layout.fillWidth: true
             model: [{ value: "auto", label: "Auto" }, { value: "cuda", label: "GPU" }, { value: "cpu", label: "Processeur" }]

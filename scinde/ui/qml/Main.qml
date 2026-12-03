@@ -13,6 +13,7 @@ Window {
     title: backend.player.loaded ? backend.player.title + " — Scinde" : "Scinde"
 
     readonly property int margin: 20
+    property bool askedCheck: false
 
     Scene {
         id: scene
@@ -24,6 +25,10 @@ Window {
         id: topBar
         anchors { left: parent.left; right: parent.right; top: parent.top }
         onSettingsRequested: settings.open()
+        onVersionClicked: (hasUpdate) => {
+            if (hasUpdate) updateCard.reopen()
+            else { win.askedCheck = true; backend.toast("Recherche de mises à jour…", "info", ""); backend.checkUpdate() }
+        }
     }
 
     SidePanel {
@@ -104,8 +109,48 @@ Window {
         }
     }
 
+    UpdateCard {
+        id: updateCard
+        backdrop: scene
+        anchors { right: parent.right; top: topBar.bottom; rightMargin: win.margin + 12; topMargin: 16 }
+        z: 10
+    }
+
+    RuntimeDialog { id: runtimeDialog; objectName: "runtimeDialog"; backdrop: scene }
+
+    Connections {
+        target: backend
+        function onRuntimeNeeded() { runtimeDialog.open() }
+        function onUpdateChanged() {
+            const st = backend.updateInfo.state
+            if (win.askedCheck && (st === "none" || st === "error")) {
+                win.askedCheck = false
+                backend.toast(st === "none" ? "Scinde est à jour (v" + backend.version + ")."
+                                            : "Impossible de vérifier les mises à jour pour l'instant.",
+                              st === "none" ? "success" : "error", "")
+            } else if (st !== "checking") {
+                win.askedCheck = false
+            }
+        }
+    }
+
+    Timer {
+        interval: 900
+        running: true
+        onTriggered: {
+            if (backend.runtimeState === "missing") runtimeDialog.open()
+            if (backend.previousVersion && backend.previousVersion !== backend.version)
+                backend.toast("Scinde est passé en v" + backend.version + ".", "success", "")
+        }
+    }
+
     ExportDialog { id: exporter; objectName: "exporter"; backdrop: scene }
-    SettingsDialog { id: settings; objectName: "settings"; backdrop: scene }
+    SettingsDialog {
+        id: settings
+        objectName: "settings"
+        backdrop: scene
+        onRuntimeRequested: { settings.close(); runtimeDialog.open() }
+    }
 
     Shortcut {
         sequence: "Space"

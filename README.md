@@ -17,6 +17,15 @@ Interface sombre en verre (PySide6 + QML) avec un visualiseur 3D : une fosse en 
 
 Formats lus : WAV, FLAC, MP3, OGG, AIFF, M4A, AAC, OPUS, WMA et vidéos (ffmpeg est embarqué).
 
+## Installation
+
+Télécharge la dernière version dans les [releases](https://github.com/argannao/Scinde/releases/latest) :
+
+- **`Scinde-Setup-x.y.z.exe`** : installeur (sans droits administrateur), se met à jour tout seul.
+- **`Scinde-x.y.z-portable.zip`** : à dézipper où tu veux ; signale les nouvelles versions sans les installer.
+
+Au premier lancement, Scinde propose d'installer son **moteur IA** (PyTorch) : ~3 Go pour une carte NVIDIA (RTX 50xx comprises), ~250 Mo pour le processeur seul. Il est téléchargé une seule fois depuis les serveurs officiels de PyTorch (empreinte vérifiée) dans `%LOCALAPPDATA%\Scinde\runtime`, et conservé lors des mises à jour.
+
 ## Utilisation
 
 Double-clic sur `Scinde.exe` (ou `python -m scinde`) : glisse des morceaux ou colle un lien YouTube, choisis le modèle, puis écoute, mixe et exporte les pistes voulues. Espace = lecture/pause.
@@ -43,14 +52,14 @@ py -3.12 -m venv .venv
 .venv\Scripts\pytest
 ```
 
-## Construire le .exe
+## Publier une version
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1         # avec GPU (lourd)
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Cpu    # sans GPU (léger)
-```
+1. Ajouter une section `## x.y.z` en haut de `CHANGELOG.md` (elle devient le texte de la release).
+2. `git tag vx.y.z && git push origin vx.y.z`
 
-Résultat : `dist\Scinde\Scinde.exe` (distribuer tout le dossier `dist\Scinde`).
+La CI GitHub (`.github/workflows/release.yml`) lance les tests sous Windows, construit le .exe, vérifie qu'il installe le moteur IA et sépare vraiment un son, puis publie l'installeur et la version portable. Les applis installées la récupèrent toutes seules.
+
+Build local : `powershell -ExecutionPolicy Bypass -File scripts\build.ps1 [-Installer]`.
 
 ## Structure
 
@@ -64,6 +73,8 @@ Résultat : `dist\Scinde\Scinde.exe` (distribuer tout le dossier `dist\Scinde`).
 | `downloader.py` | Téléchargement de l'audio depuis un lien (yt-dlp) |
 | `audio_io.py` / `export.py` | Lecture des fichiers, export des pistes choisies |
 | `models.py` | Catalogue des modèles et noms des pistes |
+| `runtime.py` | Moteur IA (PyTorch) téléchargé au premier lancement |
+| `updater.py` | Mises à jour depuis les releases GitHub |
 | `ui/backend.py` | Pont moteur ↔ QML (file, historique, export, réglages) |
 | `ui/player.py` | Lecteur, niveaux et spectre pour l'interface |
 | `ui/visualizer.py` | Visualiseur 3D (fils instanciés, calcul numpy) |

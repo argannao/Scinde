@@ -17,6 +17,10 @@ def main() -> int:
 
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("argannao.scinde")
 
+    from .. import runtime
+
+    runtime.activate()  # PyTorch téléchargé au premier lancement, s'il est déjà là
+
     from PySide6.QtGui import QFont, QGuiApplication, QIcon
     from PySide6.QtQml import QQmlApplicationEngine
 

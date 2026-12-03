@@ -22,6 +22,7 @@ class Settings:
     device: str = "auto"  # auto, cuda, cpu
     two_stems: str | None = None  # ex. "vocals" → voix + instrumental
     shifts: int = 1  # passes supplémentaires : meilleur résultat, plus lent
+    last_version: str = ""  # pour annoncer « Scinde est passé en vX » après une mise à jour
 
     def validate(self) -> None:
         if self.model not in MODELS:

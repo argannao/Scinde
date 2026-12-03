@@ -26,6 +26,61 @@ def _fmt_time(seconds: float) -> str:
     return f"{m}:{s:02d}"
 
 
+def cmd_runtime(args) -> int:
+    from . import runtime
+
+    if args.action == "status":
+        st = runtime.status()
+        m = runtime.installed()
+        print(f"Moteur IA : {st}" + (f" ({m['variant']}, PyTorch {m['torch']}, {m['index']})" if m else ""))
+        return 0 if st in ("ready", "dev") else 1
+    last = [-1]
+
+    def show(p, msg, done, total, bps):
+        pct = int(p * 100)
+        if pct != last[0]:
+            last[0] = pct
+            print(f"{pct:3d}%  {msg}", flush=True)
+
+    runtime.install(args.variant, show)
+    ok = runtime.activate()
+    print("Moteur IA installé." if ok else "Installé, mais PyTorch ne se charge pas.")
+    return 0 if ok else 1
+
+
+def cmd_selftest(args) -> int:
+    """Séparation réelle d'un son synthétique : vérifie PyTorch, Demucs, l'export (utilisé par la CI)."""
+    import tempfile
+
+    import numpy as np
+    import soundfile as sf
+
+    from .export import export_stems
+    from .separator import SeparationRequest, Separator
+
+    import torch
+
+    print(f"PyTorch {torch.__version__}, CUDA : {torch.cuda.is_available()}", flush=True)
+    tmp = Path(tempfile.mkdtemp(prefix="scinde-selftest-"))
+    sr = 44100
+    t = np.arange(sr * 6) / sr
+    audio = 0.2 * np.sin(2 * np.pi * 220 * t) + 0.1 * np.sign(np.sin(2 * np.pi * 2 * t)) * np.sin(2 * np.pi * 60 * t)
+    src = tmp / "selftest.wav"
+    sf.write(src, np.stack([audio, audio], 1).astype(np.float32), sr)
+    sep = Separator(args.device)
+    if args.untrained:  # sans téléchargement de poids : vérifie seulement que tout se charge
+        from demucs.htdemucs import HTDemucs
+
+        sep._models[args.model] = HTDemucs(sources=["drums", "bass", "other", "vocals"], channels=8).eval()
+    res = sep.separate(
+        SeparationRequest(source=src, model=args.model, library=tmp / "library"),
+        lambda p, m: print(f"{int(p * 100):3d}%  {m}", flush=True),
+    )
+    files = export_stems(res.stems, list(res.stems)[:2], tmp / "export", "selftest", "mp3", merge=True)
+    print(f"OK : {len(res.stems)} pistes en {res.elapsed:.1f} s sur {res.device}, export {files[0].name}")
+    return 0
+
+
 def cmd_models(_args) -> int:
     for m in MODELS.values():
         stems = ", ".join(stem_label(s) for s in m.stems)
@@ -167,6 +222,17 @@ def main(argv: list[str] | None = None) -> int:
     export_opts(e)
     e.set_defaults(func=cmd_export)
 
+    r = sub.add_parser("runtime", help="moteur IA (PyTorch) : état ou installation")
+    r.add_argument("action", choices=["status", "install"])
+    r.add_argument("variant", nargs="?", choices=["gpu", "cpu"], default="gpu")
+    r.set_defaults(func=cmd_runtime)
+
+    st = sub.add_parser("selftest", help="séparation de test (vérifie l'installation)")
+    st.add_argument("-m", "--model", default="htdemucs", choices=list(MODELS))
+    st.add_argument("--device", default="auto", choices=["auto", "cuda", "cpu"])
+    st.add_argument("--untrained", action="store_true", help=argparse.SUPPRESS)
+    st.set_defaults(func=cmd_selftest)
+
     sub.add_parser("models", help="lister les modèles").set_defaults(func=cmd_models)
     sub.add_parser("history", help="afficher l'historique").set_defaults(func=cmd_history)
     sub.add_parser("device", help="afficher le processeur de calcul utilisé").set_defaults(func=cmd_device)
@@ -177,6 +243,9 @@ def main(argv: list[str] | None = None) -> int:
 
         return gui_main()
     args = p.parse_args(argv)
+    from . import runtime
+
+    runtime.activate()
     return args.func(args)
 
 
